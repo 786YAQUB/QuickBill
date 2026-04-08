@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quick Bill Pro - Advanced Billing Tool</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Playfair+Display:wght@700&family=Roboto+Mono&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f2f5;
+            transition: all 0.3s ease;
+        }
+
+        .bill-container {
+            background: white;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.1);
+            min-height: 1000px;
+            width: 100%;
+            max-width: 850px;
+            margin: auto;
+            padding: 50px;
+            position: relative;
+            transition: all 0.4s ease;
+        }
+
+        [contenteditable="true"] {
+            padding: 2px 4px;
+            border-radius: 4px;
+            transition: background 0.2s;
+        }
+
+        [contenteditable="true"]:hover {
+            outline: 2px dashed #3b82f6;
+            background-color: #eff6ff;
+        }
+
+        /* Template Styles */
+        .template-modern { border-top: 12px solid #2563eb; }
+        
+        .template-dark { border-top: 12px solid #1f2937; }
+        .template-dark .bill-header-bg { background: #f9fafb; padding: 20px; border-radius: 8px; }
+        
+        .template-elegant { border-top: 12px solid #059669; font-family: 'Playfair Display', serif; }
+        .template-elegant [contenteditable="true"] { font-family: 'Inter', sans-serif; }
+
+        .logo-placeholder {
+            width: 120px;
+            height: 120px;
+            border: 2px dashed #cbd5e1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            overflow: hidden;
+            position: relative;
+            background: #fff;
+        }
+
+        .logo-placeholder img {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+        }
+
+        .no-print { display: flex; }
+
+        @media print {
+            .no-print, .delete-btn, .upload-hint { display: none !important; }
+            body { background: white; padding: 0; }
+            .bill-container { box-shadow: none; margin: 0; width: 100%; border: none; padding: 20px; }
+        }
+
+        .delete-btn { color: #ef4444; font-weight: bold; cursor: pointer; padding: 0 10px; font-size: 1.2rem; }
+        .delete-btn:hover { transform: scale(1.2); }
+    </style>
+</head>
+<body class="py-10 px-4">
+
+    <!-- Top Controls -->
+    <div class="max-w-5xl mx-auto mb-10 p-6 bg-white rounded-2xl shadow-sm no-print flex flex-wrap gap-6 items-center justify-between">
+        <div class="flex flex-col">
+            <h1 class="text-2xl font-bold text-gray-800">Quick Bill <span class="text-blue-600">Pro</span></h1>
+            <p class="text-xs text-gray-500">Logo, Detailed Client & Templates Enabled</p>
+        </div>
+
+        <div class="flex gap-4 items-center">
+            <div class="flex flex-col">
+                <label class="text-[10px] font-bold uppercase text-gray-400 mb-1">Select Template</label>
+                <select id="templateSelector" onchange="changeTemplate()" class="border p-2 rounded-lg text-sm bg-gray-50 outline-none cursor-pointer">
+                    <option value="template-modern">Modern Blue</option>
+                    <option value="template-dark">Professional Dark</option>
+                    <option value="template-elegant">Elegant Green</option>
+                </select>
+            </div>
+            
+            <div class="flex gap-2 pt-4">
+                <button onclick="addRow()" class="bg-gray-100 hover:bg-gray-200 text-gray-700 px-4 py-2 rounded-lg text-sm font-semibold transition active:scale-95">
+                    + Add Item
+                </button>
+                <button id="downloadBtn" onclick="downloadBill()" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-lg text-sm font-bold shadow-lg transition active:scale-95">
+                    Download PDF
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Bill Area -->
+    <div id="bill-content" class="bill-container template-modern">
+        
+        <!-- Logo & Store Info -->
+        <div class="flex justify-between items-start mb-12 bill-header-bg">
+            <div class="flex gap-6 items-start">
+                <div class="relative group">
+                    <div class="logo-placeholder" onclick="document.getElementById('logoInput').click()">
+                        <div id="logoText" class="text-center p-2 text-xs text-gray-400">
+                            [Click to Add Logo]
+                        </div>
+                        <img id="logoPreview" class="hidden">
+                    </div>
+                    <input type="file" id="logoInput" class="hidden" accept="image/*" onchange="handleImageUpload(this, 'logoPreview', 'logoText')">
+                </div>
+                
+                <div>
+                    <h2 contenteditable="true" class="text-3xl font-black text-gray-800 uppercase tracking-tight leading-none mb-2">BUSINESS NAME</h2>
+                    <p contenteditable="true" class="text-gray-500 text-sm leading-relaxed">
+                        123, Business Hub, Sector 45<br>
+                        Mumbai, Maharashtra - 400001<br>
+                        GSTIN: 27AAAAA0000A1Z5<br>
+                        Phone: +91 99999 88888
+                    </p>
+                </div>
+            </div>
+
+            <div class="text-right">
+                <h3 class="text-4xl font-light text-gray-300 uppercase tracking-widest mb-4">Invoice</h3>
+                <div class="text-sm space-y-1">
+                    <p><strong>Invoice No:</strong> <span contenteditable="true">#INV-2024-001</span></p>
+                    <p><strong>Date:</strong> <span contenteditable="true" id="current-date">--/--/----</span></p>
+                    <p><strong>Due Date:</strong> <span contenteditable="true">15/05/2024</span></p>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-12 mb-12">
+            <!-- Detailed Bill To -->
+            <div class="p-4 rounded-xl border border-gray-50 bg-gray-50/50">
+                <p class="text-[10px] text-blue-600 font-black uppercase mb-3 tracking-widest">Bill To / Customer Details</p>
+                <h4 contenteditable="true" class="text-lg font-bold text-gray-800 mb-1">Customer Full Name</h4>
+                <div class="text-sm text-gray-600 space-y-1">
+                    <p contenteditable="true">Address: Street, City, State, PIN</p>
+                    <p>Phone: <span contenteditable="true">+91 00000 00000</span></p>
+                    <p>Email: <span contenteditable="true">customer@email.com</span></p>
+                    <p>GSTIN: <span contenteditable="true">Optional</span></p>
+                </div>
+            </div>
+
+            <!-- Payment Info -->
+            <div class="p-4">
+                <p class="text-[10px] text-gray-400 font-black uppercase mb-3 tracking-widest">Payment Method</p>
+                <p contenteditable="true" class="text-sm text-gray-600">
+                    Bank: State Bank of India<br>
+                    A/C: 1234567890<br>
+                    IFSC: SBIN0001234<br>
+                    UPI: business@upi
+                </p>
+            </div>
+        </div>
+
+        <!-- Items Table -->
+        <table class="w-full text-left mb-10">
+            <thead>
+                <tr class="border-b-2 border-gray-800 text-gray-800">
+                    <th class="py-4 font-bold uppercase text-[11px] tracking-wider w-12">S.N.</th>
+                    <th class="py-4 font-bold uppercase text-[11px] tracking-wider">Item Description</th>
+                    <th class="py-4 font-bold uppercase text-[11px] tracking-wider text-right">Qty</th>
+                    <th class="py-4 font-bold uppercase text-[11px] tracking-wider text-right">Rate</th>
+                    <th class="py-4 font-bold uppercase text-[11px] tracking-wider text-right">Amount</th>
+                    <th class="py-4 no-print w-8"></th>
+                </tr>
+            </thead>
+            <tbody id="bill-items">
+                <tr class="border-b border-gray-100 group">
+                    <td class="py-4 text-sm text-gray-400">1</td>
+                    <td contenteditable="true" class="py-4 font-semibold text-gray-800">Professional Website Development</td>
+                    <td contenteditable="true" class="py-4 text-right qty font-mono" oninput="calculateTotal()">1</td>
+                    <td contenteditable="true" class="py-4 text-right price font-mono" oninput="calculateTotal()">15000</td>
+                    <td class="py-4 text-right font-bold row-total">15000.00</td>
+                    <td class="py-4 text-center no-print">
+                        <span onclick="removeRow(this)" class="delete-btn" title="Remove">&times;</span>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+
+        <!-- Summary -->
+        <div class="flex justify-between items-start">
+            <div class="w-1/2">
+                <h5 class="font-bold text-gray-800 text-sm mb-2">Notes & Terms:</h5>
+                <p contenteditable="true" class="text-xs text-gray-500 leading-relaxed italic">
+                    * Please include invoice number on your check.<br>
+                    * 18% Interest will be charged on late payments.<br>
+                    * Goods once sold will not be taken back.
+                </p>
+            </div>
+            
+            <div class="w-64">
+                <div class="flex justify-between py-2 text-sm border-b border-gray-50">
+                    <span class="text-gray-500">Subtotal:</span>
+                    <span id="subtotal" class="font-bold text-gray-800">₹0.00</span>
+                </div>
+                <div class="flex justify-between py-2 text-sm border-b border-gray-50">
+                    <span class="text-gray-500">Tax / GST (%):</span>
+                    <span contenteditable="true" id="tax" oninput="calculateTotal()" class="font-bold text-blue-600">18</span>
+                </div>
+                <div class="flex justify-between py-4 text-xl bg-gray-50 px-2 mt-2 rounded-lg">
+                    <span class="font-black text-gray-800">Total:</span>
+                    <span id="grand-total" class="font-black text-blue-600">₹0.00</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Signature Section -->
+        <div class="mt-20 flex justify-between items-end">
+            <div class="text-xs text-gray-400">
+                Generated via Quick Bill Pro
+            </div>
+            <div class="text-right flex flex-col items-center">
+                <div class="relative group cursor-pointer w-48 h-20 mb-2 border-b-2 border-gray-300 flex items-center justify-center overflow-hidden" onclick="document.getElementById('sigInput').click()">
+                    <span id="sigText" class="text-[10px] text-gray-400 italic upload-hint">[Click to Add Signature]</span>
+                    <img id="sigPreview" class="hidden max-h-full">
+                </div>
+                <input type="file" id="sigInput" class="hidden" accept="image/*" onchange="handleImageUpload(this, 'sigPreview', 'sigText')">
+                <p class="font-bold text-gray-800 uppercase text-[10px] tracking-widest">Authorized Signatory</p>
+            </div>
+        </div>
+    </div>
+
+    <footer class="mt-12 text-center text-gray-400 text-xs no-print">
+        Design custom bills instantly. All edits are saved in your browser session.
+    </footer>
+
+    <script>
+        // Set Today's Date on load
+        window.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('current-date').innerText = new Date().toLocaleDateString('en-GB');
+            calculateTotal();
+        });
+
+        // Image Handling with error catching
+        function handleImageUpload(input, previewId, textId) {
+            const file = input.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = document.getElementById(previewId);
+                    img.src = e.target.result;
+                    img.onload = () => {
+                        img.classList.remove('hidden');
+                        document.getElementById(textId).classList.add('hidden');
+                    };
+                };
+                reader.onerror = function() {
+                    console.error("File reading failed");
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        // Template Changing
+        function changeTemplate() {
+            const bill = document.getElementById('bill-content');
+            const selector = document.getElementById('templateSelector');
+            bill.className = 'bill-container ' + selector.value;
+        }
+
+        function addRow() {
+            const tbody = document.getElementById('bill-items');
+            const rowCount = tbody.rows.length + 1;
+            const tr = document.createElement('tr');
+            tr.className = "border-b border-gray-100 group";
+            tr.innerHTML = `
+                <td class="py-4 text-sm text-gray-400">${rowCount}</td>
+                <td contenteditable="true" class="py-4 font-semibold text-gray-800 italic">Description yahan likhein...</td>
+                <td contenteditable="true" class="py-4 text-right qty font-mono" oninput="calculateTotal()">1</td>
+                <td contenteditable="true" class="py-4 text-right price font-mono" oninput="calculateTotal()">0</td>
+                <td class="py-4 text-right font-bold row-total">0.00</td>
+                <td class="py-4 text-center no-print">
+                    <span onclick="removeRow(this)" class="delete-btn" title="Remove">&times;</span>
+                </td>
+            `;
+            tbody.appendChild(tr);
+            calculateTotal();
+        }
+
+        function removeRow(btn) {
+            btn.closest('tr').remove();
+            updateSerialNumbers();
+            calculateTotal();
+        }
+
+        function updateSerialNumbers() {
+            const rows = document.querySelectorAll('#bill-items tr');
+            rows.forEach((row, index) => {
+                row.cells[0].innerText = index + 1;
+            });
+        }
+
+        function calculateTotal() {
+            let subtotal = 0;
+            const rows = document.querySelectorAll('#bill-items tr');
+            
+            rows.forEach(row => {
+                const qtyText = row.querySelector('.qty').innerText.replace(/[^0-9.]/g, '') || "0";
+                const priceText = row.querySelector('.price').innerText.replace(/[^0-9.]/g, '') || "0";
+                
+                const qty = parseFloat(qtyText);
+                const price = parseFloat(priceText);
+                const total = qty * price;
+                
+                row.querySelector('.row-total').innerText = total.toFixed(2);
+                subtotal += total;
+            });
+
+            const taxInput = document.getElementById('tax').innerText.replace(/[^0-9.]/g, '') || "0";
+            const taxPercent = parseFloat(taxInput);
+            const taxAmount = (subtotal * taxPercent) / 100;
+            const grandTotal = subtotal + taxAmount;
+
+            document.getElementById('subtotal').innerText = '₹' + subtotal.toLocaleString('en-IN', {minimumFractionDigits: 2});
+            document.getElementById('grand-total').innerText = '₹' + grandTotal.toLocaleString('en-IN', {minimumFractionDigits: 2});
+        }
+
+        async function downloadBill() {
+            const btn = document.getElementById('downloadBtn');
+            const element = document.getElementById('bill-content');
+            
+            try {
+                btn.disabled = true;
+                btn.innerText = "Generating...";
+                
+                // Ensure all edits are blurred so outlines don't show
+                if (document.activeElement instanceof HTMLElement) {
+                    document.activeElement.blur();
+                }
+
+                const opt = {
+                    margin: 0.2,
+                    filename: 'Invoice_' + new Date().getTime() + '.pdf',
+                    image: { type: 'jpeg', quality: 0.98 },
+                    html2canvas: { 
+                        scale: 2, 
+                        useCORS: true, 
+                        logging: false,
+                        letterRendering: true
+                    },
+                    jsPDF: { unit: 'in', format: 'a4', orientation: 'portrait' }
+                };
+
+                // html2pdf returns a promise, we should await it or catch errors
+                await html2pdf().set(opt).from(element).save();
+                
+            } catch (error) {
+                console.error("PDF Generation Error:", error);
+                alert("PDF banane mein problem aayi. Please dobara try karein.");
+            } finally {
+                btn.disabled = false;
+                btn.innerText = "Download PDF";
+            }
+        }
+    </script>
+</body>
+</html>
